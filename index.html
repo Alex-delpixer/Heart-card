@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>heart.PROTOCOL_v2</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #050507;
+      --red: #e11d48;
+      --green: #22c55e;
+      --muted: #9ca3af;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: #f3f4f6;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      overflow: hidden;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 28px 22px;
+      transition: opacity 0.45s ease;
+    }
+    .hidden { opacity: 0; pointer-events: none; }
+
+    .sys-line { font-size: 16px; line-height: 1.5; margin-bottom: 8px; }
+    .sys-tag { color: var(--red); }
+    .status-ready { color: var(--green); font-weight: 700; margin-bottom: 26px; }
+    .prompt { color: #e5e7eb; font-size: 15px; margin-bottom: 22px; }
+    .prompt span { color: var(--green); }
+
+    .open-btn {
+      width: 100%;
+      padding: 16px 18px;
+      background: #be123c;
+      color: #fff;
+      border: 1px solid #fb7185;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(225, 29, 72, 0.35);
+    }
+    .open-btn:active { transform: scale(0.99); }
+    .hint {
+      margin-top: 14px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    canvas#heartCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="bootScreen" class="screen">
+    <div class="sys-line"><span class="sys-tag">[system]</span> Initializing heart.PROTOCOL_v2...</div>
+    <div id="statusLine" class="status-ready" style="opacity:0;">[status] READY</div>
+    <div id="promptLine" class="prompt" style="opacity:0;"><span>&gt;</span> Секретное сообщение для тебя, открой его</div>
+    <button id="openBtn" class="open-btn" style="opacity:0;">&#128274; СЕКРЕТНОЕ СООБЩЕНИЕ</button>
+    <div id="hintLine" class="hint" style="opacity:0;">(или просто нажми в любом месте)</div>
+  </div>
+
+  <div id="heartScreen" class="screen hidden" style="padding:0;">
+    <canvas id="heartCanvas"></canvas>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      tg.setBackgroundColor?.('#050507');
+      tg.setHeaderColor?.('#050507');
+    }
+
+    // Анимация загрузочного экрана
+    setTimeout(() => { document.getElementById('statusLine').style.opacity = 1; }, 450);
+    setTimeout(() => { document.getElementById('promptLine').style.opacity = 1; }, 950);
+    setTimeout(() => {
+      document.getElementById('openBtn').style.opacity = 1;
+      document.getElementById('hintLine').style.opacity = 1;
+    }, 1350);
+
+    const PHRASES = [
+      "Я тебя люблю", "I love you", "Te amo", "Je t'aime", "Ich liebe dich",
+      "Ti amo", "Eu te amo", "Σ' αγαπώ", "Seni seviyorum", "사랑해",
+      "我爱你", "Kocham cię", "Anh yêu em", "ฉันรักเธอ", "Ik hou van jou",
+      "Jag älskar dig", "Aku cinta kamu"
+    ];
+
+    const bootScreen = document.getElementById('bootScreen');
+    const heartScreen = document.getElementById('heartScreen');
+    const canvas = document.getElementById('heartCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let started = false;
+    let particles = [];
+    let startTime = 0;
+
+    function buildHeartParticles() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.width = Math.floor(window.innerWidth * dpr);
+      const h = canvas.height = Math.floor(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const scale = Math.min(vw, vh) / 36;
+      const cx = vw / 2;
+      const cy = vh / 2 - vh * 0.03;
+
+      particles = [];
+      const count = 135;
+
+      for (let i = 0; i < count; i++) {
+        const t = (i / count) * Math.PI * 2;
+        const hx = 16 * Math.pow(Math.sin(t), 3);
+        const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+
+        // Лёгкое заполнение внутри контура
+        const layer = i % 5 === 0 ? 0.72 : 1;
+        const targetX = cx + hx * scale * layer;
+        const targetY = cy + hy * scale * layer;
+
+        particles.push({
+          text: PHRASES[i % PHRASES.length],
+          targetX,
+          targetY,
+          x: targetX + (Math.random() - 0.5) * 140,
+          y: targetY + (Math.random() - 0.5) * 140,
+          delay: (i / count) * 2600,
+          size: i % 7 === 0 ? 13 : 11,
+          bright: i % 4 === 0,
+        });
+      }
+    }
+
+    function render(now) {
+      const elapsed = now - startTime;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      ctx.clearRect(0, 0, vw, vh);
+
+      // Лёгкий пульс сердца после сборки
+      const pulse = elapsed > 3400 ? 1 + Math.sin((elapsed - 3400) * 0.004) * 0.025 : 1;
+      const cx = vw / 2;
+      const cy = vh / 2 - vh * 0.03;
+
+      for (const p of particles) {
+        const localT = elapsed - p.delay;
+        if (localT < 0) continue;
+
+        const progress = Math.min(localT / 900, 1);
+        const ease = 1 - Math.pow(1 - progress, 3);
+
+        const px = cx + (p.x + (p.targetX - p.x) * ease - cx) * pulse;
+        const py = cy + (p.y + (p.targetY - p.y) * ease - cy) * pulse;
+
+        ctx.font = `${p.bright ? 700 : 500} ${p.size}px ui-monospace, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = p.bright
+          ? `rgba(255, 75, 110, ${0.95 * ease})`
+          : `rgba(210, 45, 75, ${0.72 * ease})`;
+        ctx.fillText(p.text, px, py);
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    function openHeart() {
+      if (started) return;
+      started = true;
+      bootScreen.classList.add('hidden');
+      setTimeout(() => {
+        bootScreen.style.display = 'none';
+        heartScreen.classList.remove('hidden');
+        buildHeartParticles();
+        startTime = performance.now();
+        requestAnimationFrame(render);
+      }, 350);
+    }
+
+    bootScreen.addEventListener('click', openHeart);
+    document.getElementById('openBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      openHeart();
+    });
+    window.addEventListener('resize', () => {
+      if (started) buildHeartParticles();
+    });
+  </script>
+</body>
+</html>
